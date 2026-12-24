@@ -1,0 +1,29 @@
+{
+  "name": "prompt-forge",
+  "displayName": "PromptForge — эталонные промпты",
+  "version": "1.7.0",
+  "description": "Интерактивный конструктор промптов: /promptforge запускает короткое интервью с вариантами A/B/C, сам читает контекст проекта и выдаёт готовый рабочий промпт. Не выполняет целевую задачу, пока пользователь явно не выйдет из режима.",
+  "suggestedPrompts": [
+    "/promptforge",
+    "Сформулируй промпт для следующего шага: <коротко опиши цель>",
+    "Сформулируй эталонный промпт для моего агента: <опиши задачу>",
+    "Перепиши этот запрос в полный рабочий промпт: <вставь сырой запрос>",
+    "Проверь мой промпт на полноту и перепиши его: <вставь промпт>"
+  ],
+  "category": "Developer Tools",
+  "keywords": [
+    "prompt",
+    "prompt-engineering",
+    "planning",
+    "specification",
+    "workflow",
+    "delegation",
+    "russian"
+  ],
+  "author": {
+    "name": "BlackPure"
+  },
+  "homepage": "https://github.com/BlackPure/PromptForge",
+  "repository": "https://github.com/BlackPure/PromptForge",
+  "license": "MIT"
+}
