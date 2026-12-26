@@ -80,12 +80,41 @@ const personalPathPatterns = [
   /\/Users\/(?!<user>|your-user|username)[A-Za-z0-9._-]+/,
   /\/home\/(?!<user>|your-user|username)[A-Za-z0-9._-]+/,
 ]
+if (existsSync(join(root, 'mcp_config.json'))) {
+  try {
+    const mcp = JSON.parse(read('mcp_config.json'))
+    if (!mcp || typeof mcp !== 'object' || !mcp.mcpServers || typeof mcp.mcpServers !== 'object') {
+      errors.push('mcp_config.json must contain an mcpServers object')
+    }
+  } catch (e) {
+    errors.push('mcp_config.json: ' + e.message)
+  }
+}
+
+if (existsSync(join(root, 'hooks.json'))) {
+  try {
+    const hooks = JSON.parse(read('hooks.json'))
+    const groups = hooks && typeof hooks === 'object' ? Object.values(hooks) : []
+    const hasEvent = groups.some((g) => g && typeof g === 'object' && (Array.isArray(g.PreToolUse) || Array.isArray(g.PostToolUse) || Array.isArray(g.SessionStart)))
+    if (!hasEvent) errors.push('hooks.json must contain at least one hook group with lifecycle events')
+  } catch (e) {
+    errors.push('hooks.json: ' + e.message)
+  }
+}
+
+const sdir = join(root, 'scripts')
+const productScripts = existsSync(sdir)
+  ? readdirSync(sdir)
+      .filter((f) => f.endsWith('.mjs') && !/^promptforge_gate.*\.mjs$/i.test(f))
+      .map((f) => 'scripts/' + f)
+  : []
 const universalFiles = [
-  'plugin.json', 'README.md', 'CHANGELOG.md', 'rules/AGENTS.md', 'skills/promptforge/SKILL.md',
-  'references/prompt-forge.md', 'scripts/context-scan.mjs', 'scripts/lint-prompt.mjs', 'scripts/package.mjs',
+  'plugin.json', 'package.json', 'README.md', 'CHANGELOG.md', 'rules/AGENTS.md', 'skills/promptforge/SKILL.md',
+  'references/prompt-forge.md', 'mcp_config.json', 'hooks.json',
+  ...productScripts,
   ...(existsSync(tdir) ? readdirSync(tdir).filter((f) => f.endsWith('.md')).map((f) => 'templates/' + f) : []),
 ]
-for (const rel of universalFiles) {
+for (const rel of [...new Set(universalFiles)]) {
   if (!existsSync(join(root, rel))) continue
   const t = readFileSync(join(root, rel), 'utf8')
   for (const re of personalPathPatterns) {
@@ -97,7 +126,11 @@ for (const rel of universalFiles) {
   }
 }
 
-for (const rel of ['README.md', 'LICENSE', 'CHANGELOG.md', 'scripts/context-scan.mjs', 'scripts/lint-prompt.mjs', 'templates/release-publish.md', 'templates/next-step.md']) need(rel)
+for (const rel of [
+  'README.md', 'LICENSE', 'CHANGELOG.md',
+  'scripts/context-scan.mjs', 'scripts/lint-prompt.mjs', 'scripts/score-prompt.mjs',
+  'templates/release-publish.md', 'templates/next-step.md',
+]) need(rel)
 
 if (errors.length) {
   console.error('VALIDATION FAILED')

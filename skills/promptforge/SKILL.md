@@ -22,10 +22,24 @@ description: "Интерактивный PromptForge. Активируй при 
 Пока режим активен, ты **не выполняешь целевую задачу**: не редактируешь файлы, не запускаешь сборки/тесты/деплой, не делаешь commit/push, не создаёшь артефакты. Единственные допустимые инструменты — чтение проекта и read-only сканер:
 
 ```text
+# Windows (PowerShell/cmd):
 node "%USERPROFILE%\.gemini\config\plugins\prompt-forge\scripts\context-scan.mjs" "<корень проекта>"
+
+# Linux / macOS / Android:
+node ~/.gemini/config/plugins/prompt-forge/scripts/context-scan.mjs "<корень проекта>"
 ```
 
 или `scripts/context-scan.mjs` из каталога плагина.
+
+Если доступен встроенный MCP-сервер `prompt-forge` (`mcp_config.json`), используй его инструменты напрямую вместо shell-вызовов:
+- `pf_scan` — read-only снимок проекта (стек, git-теги, CI, инструкции, монорепа, тесты/lint/typecheck, `.promptforge.json`);
+- `pf_templates` — список доступных шаблонов;
+- `pf_render` — гидрация шаблона фактами проекта с профилем плотности (`compact` / `standard` / `strict`);
+- `pf_check` — объединённый прогон линтера (включая утечки секретов), EN/RU скорера и fact-grounding проверки.
+
+Опциональный физический read-only guardrail (`hooks.json` → `scripts/readonly-guard-hook.mjs`) включается командой `node scripts/pf.mjs guard on` и автоматически снимается при `выполняй` или `/promptforge exit` (либо `node scripts/pf.mjs guard off`).
+
+Для выбора пунктов меню шага 1, вариантов A/B/C шага 3 и единственного уточнения шага 4 приоритетно используй инструмент `ask_question` (с текстовым фолбэком, если `ask_question` недоступен).
 
 ## 3. Сценарий интервью
 
@@ -43,7 +57,8 @@ node "%USERPROFILE%\.gemini\config\plugins\prompt-forge\scripts\context-scan.mjs
 3. Новая фича или доработка
 4. Отладка
 5. Ревью или исследование
-6. Другое
+6. Рефакторинг или миграция
+7. Другое
 
 Лень выбирать — напиши «решай сам»: возьму самый вероятный следующий шаг из контекста.
 ```
@@ -144,13 +159,26 @@ C. Максимальный контроль — B + остановка пере
 - опирайся на публичные команды проекта (`install`, `verify`, `test`, `build`, `selftest`) и не проси исполнителя разбирать внутренности низкоуровневых установщиков;
 - внешние ограничения среды формулируй как `infra-blocker`, который нужно зафиксировать, а не обходить.
 
-Перед выдачей финального блока можно проверить его линтером:
+Перед выдачей финального блока проверь его линтером и скорером:
 
 ```text
+# Линтер (Windows / POSIX):
 node "%USERPROFILE%\.gemini\config\plugins\prompt-forge\scripts\lint-prompt.mjs" <файл>
+node ~/.gemini/config/plugins/prompt-forge/scripts/lint-prompt.mjs <файл>
+
+# Скорер качества и единый CLI (локально из корня плагина):
+node scripts/score-prompt.mjs --json - < <файл>
+node scripts/pf.mjs check --root "<корень>" --strict --json - < <файл>
+node "%USERPROFILE%\.gemini\config\plugins\prompt-forge\scripts\score-prompt.mjs" --json - < <файл>
+node ~/.gemini/config/plugins/prompt-forge/scripts/score-prompt.mjs --json - < <файл>
 ```
 
-Ожидаемо `PromptForge lint: OK (0 findings)`. Если есть замечания — перепиши промпт.
+Профили плотности при генерации и команде «короче» / «строже»:
+- `compact` — сжатый 9-блочный промпт (до 3000 символов) для локальных правок;
+- `standard` — полный промпт по умолчанию с реальными фактами проекта;
+- `strict` — усиленный промпт с доказательствами до/после, планом отката и `git diff --stat`.
+
+Ожидаемо: `PromptForge lint: OK (0 findings)` и `9/9` заполненных блоков без `vague`/`placeholder`/`todo`/`question` дефектов. Если есть замечания — перепиши промпт.
 
 ## 5. Что считать успехом
 

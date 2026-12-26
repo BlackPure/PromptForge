@@ -1,9 +1,4 @@
-dist/
 node_modules/
-coverage/
-*.log
+dist/
+.evoforge/runs/
 *.tmp
-.DS_Store
-Thumbs.db
-.env
-.env.*

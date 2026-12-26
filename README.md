@@ -23,15 +23,15 @@
 
 ### Вариант 1: из GitHub Release ZIP
 
-Скачайте `prompt-forge-1.7.0.zip` и `SHA256SUMS.txt` со страницы [GitHub Releases](https://github.com/BlackPure/PromptForge/releases).
+Скачайте `prompt-forge-2.0.0.zip` и `SHA256SUMS.txt` со страницы [GitHub Releases](https://github.com/BlackPure/PromptForge/releases).
 
 **Windows (PowerShell):**
 
 ```powershell
 $dest = "$env:USERPROFILE\.gemini\config\plugins\prompt-forge"
-Get-FileHash .\prompt-forge-1.7.0.zip -Algorithm SHA256
+Get-FileHash .\prompt-forge-2.0.0.zip -Algorithm SHA256
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-Expand-Archive -LiteralPath .\prompt-forge-1.7.0.zip -DestinationPath $dest -Force
+Expand-Archive -LiteralPath .\prompt-forge-2.0.0.zip -DestinationPath $dest -Force
 node "$dest\scripts\validate.mjs"
 ```
 
@@ -42,7 +42,7 @@ sha256sum -c SHA256SUMS.txt   # macOS: shasum -a 256 -c SHA256SUMS.txt
 DEST="$HOME/.gemini/config/plugins/prompt-forge"
 rm -rf "$DEST"
 mkdir -p "$DEST"
-unzip -q prompt-forge-1.7.0.zip -d "$DEST"
+unzip -q prompt-forge-2.0.0.zip -d "$DEST"
 node "$DEST/scripts/validate.mjs"
 ```
 
@@ -56,7 +56,7 @@ Set-Location PromptForge
 npm run release:check
 $dest = "$env:USERPROFILE\.gemini\config\plugins\prompt-forge"
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-Expand-Archive -LiteralPath .\dist\prompt-forge-1.7.0.zip -DestinationPath $dest -Force
+Expand-Archive -LiteralPath .\dist\prompt-forge-2.0.0.zip -DestinationPath $dest -Force
 node "$dest\scripts\validate.mjs"
 ```
 
@@ -69,7 +69,7 @@ npm run release:check
 DEST="$HOME/.gemini/config/plugins/prompt-forge"
 rm -rf "$DEST"
 mkdir -p "$DEST"
-unzip -q dist/prompt-forge-1.7.0.zip -d "$DEST"
+unzip -q dist/prompt-forge-2.0.0.zip -d "$DEST"
 node "$DEST/scripts/validate.mjs"
 ```
 
@@ -137,16 +137,27 @@ node "$DEST/scripts/validate.mjs"
 | `rules/AGENTS.md` | всегда активные правила PromptForge |
 | `skills/promptforge/SKILL.md` | единственный видимый навык: интерактивный `/promptforge` (меню, варианты A/B/C, выход) |
 | `references/prompt-forge.md` | полная методика и контракт ответа (справочник, в меню `/` не показывается) |
+| `mcp_config.json` | регистрация stdio MCP-сервера `prompt-forge` (`pf_scan`, `pf_check`, `pf_render`, `pf_templates`) |
+| `hooks.json` | опциональный read-only guardrail (`PreToolUse`) для активных сессий `/promptforge` |
 | `templates/audit-fix.md` | эталонный шаблон «аудит → репро-тесты → исправления» |
 | `templates/next-step.md` | шаблон продолжения уже идущего диалога |
 | `templates/release-publish.md` | шаблон «сборка артефакта → проверка → commit/tag/push → GitHub Release» |
+| `templates/refactor-migrate.md` | шаблон рефакторинга и миграции с характеристическими тестами |
+| `templates/subagent-or-plan.md` | шаблон планирования и параллельных субагентов |
+| `templates/ui-frontend.md` | шаблон UI/фронтенд-задач (доступность, адаптивность, консоль) |
+| `templates/perf-optimize.md` | шаблон оптимизации производительности (baseline до/после) |
 | `templates/feature.md` | шаблон фичи/доработки |
 | `templates/debug.md` | шаблон отладки |
 | `templates/review.md` | шаблон ревью |
 | `templates/research.md` | шаблон исследования |
-| `scripts/validate.mjs` | проверка целостности, синхронности версий и универсальности плагина |
-| `scripts/context-scan.mjs` | универсальный read-only снимок проекта (включая `plugin.json`) |
-| `scripts/lint-prompt.mjs` | проверка готового промпта на слова-триггеры и подсказки нейтральных замен |
+| `scripts/validate.mjs` | проверка целостности, синхронности версий, MCP/hooks и универсальности плагина |
+| `scripts/context-scan.mjs` | универсальный read-only снимок проекта (теги, CI, монорепы, инструкции, `.promptforge.json`) |
+| `scripts/lint-prompt.mjs` | проверка формулировок и утечек секретов (`--strict`, `--json`, `--autofix`) |
+| `scripts/score-prompt.mjs` | билингвальный (RU/EN) скорер качества по 9 блокам, телам секций и бюджету длины |
+| `scripts/render-prompt.mjs` | гидрация шаблонов фактами проекта (`compact`, `standard`, `strict`) |
+| `scripts/pf.mjs` | единый CLI: `scan`, `templates`, `render`, `check` (с fact-grounding), `guard` |
+| `scripts/mcp-server.mjs` | zero-dep stdio JSON-RPC 2.0 MCP-сервер (NDJSON и `Content-Length`) |
+| `scripts/readonly-guard-hook.mjs` | fail-open `PreToolUse` хук для режима `/promptforge` |
 | `scripts/package.mjs` | воспроизводимая кроссплатформенная сборка ZIP с POSIX-путями `/` и `SHA256SUMS.txt` |
 | `tests/` | автотесты на встроенном `node:test` (`validate`, `context-scan`, `lint-prompt`, `package`) |
 | `.github/workflows/ci.yml` | CI на `ubuntu-latest` и `windows-latest` (валидация, тесты, сборка архива) |
@@ -170,14 +181,14 @@ npm run release:check
 Ожидаемый вывод `npm run validate` (или `node scripts/validate.mjs`):
 
 ```text
-templates: audit-fix.md, debug.md, feature.md, next-step.md, release-publish.md, research.md, review.md
+templates: audit-fix.md, debug.md, feature.md, next-step.md, perf-optimize.md, refactor-migrate.md, release-publish.md, research.md, review.md, subagent-or-plan.md, ui-frontend.md
 PromptForge manifest/rules/skill/templates: OK
 PromptForge universality: OK
 ```
 
 Сборка `npm run package` создаёт в каталоге `dist/` (игнорируется git):
 
-- `dist/prompt-forge-1.7.0.zip` — детерминированный архив строго по белому списку файлов плагина с POSIX-разделителями `/`;
+- `dist/prompt-forge-2.0.0.zip` — детерминированный архив строго по белому списку файлов плагина с POSIX-разделителями `/`;
 - `dist/SHA256SUMS.txt` — контрольная сумма SHA-256.
 
 ## Лицензия
