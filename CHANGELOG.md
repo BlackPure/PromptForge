@@ -5,6 +5,24 @@ All notable changes to PromptForge are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-30
+
+### Added
+- Справочник платформенных инвариантов `references/env-guardrails.json` (`android_root`, `windows_ps51`, `linux_privileged`) и авто-детект среды исполнения `detectEnvironment()` в `scripts/context-scan.mjs` (`pf_scan`).
+- Детектор операционной безопасности `OP_SAFETY_RULES` в `scripts/lint-prompt.mjs` (проверка сырого текста, включая код-блоки, на `su -mm`, неизолированный `mount --bind /dev` / `--rbind`, `Xvfb` на Android, `curl|sh` / `irm|iex`, незащищённый `rm -rf` по mountpoint, сырой `dd of=/dev/block/...` и `&&`/`||` в Windows PowerShell 5.1, с защитой от ложных срабатываний на явные запреты и проверки).
+- Авто-классификатор риска (`riskTier: low|medium|high`) и обязательные `safetyGates` (`circuitBreaker`, `rollbackOrBackup`, `cleanStateVerify`) для `high-risk` системных промптов в `scripts/score-prompt.mjs` и `scripts/pf.mjs`.
+- Новый шаблон `templates/system-ops.md` (`Baseline + Rollback → Read-only Preflight → Isolated Canary → Rollout → Clean-State Verify`) — всего 12 шаблонов.
+- Регрессионный тест-сьют `tests/op-safety.test.mjs` (включая регрессию аварийного и исправленного Android chroot промптов).
+
+### Changed
+- `skills/promptforge/SKILL.md`, `rules/AGENTS.md` и `references/prompt-forge.md` дополнены пунктом меню `system-ops`, правилом read-only preflight флагов хоста и разделением `Safe Core` vs `Experimental` в вариантах A/B/C.
+- `scripts/render-prompt.mjs` автоматически подставляет блок среды исполнения и платформенные `mandatoryBoundaries` для `system-ops` и `strict`.
+- `scripts/package.mjs` и `scripts/validate.mjs` включают и проверяют `references/env-guardrails.json` и `templates/system-ops.md`.
+
+### Fixed
+- В `scripts/score-prompt.mjs` исправлены регулярные выражения заголовков (`## Контекст (...)` и аналоги с уточнением в скобках теперь корректно распознаются).
+- В `tests/package-and-validate.test.mjs` распаковка ZIP при тестировании стала кросс-платформенной (Windows `Expand-Archive` / POSIX `unzip`).
+
 ## [2.0.0] - 2026-12-26
 
 ### Added

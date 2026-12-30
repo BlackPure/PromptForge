@@ -14,38 +14,38 @@ const BLOCK_DEFS = [
   {
     id: 'goal',
     inlineOk: true,
-    re: /(?:^|\n)\s*(?:###?\s*)?(?:цель|следующий рубеж|вопрос|симптом|goal|objective|next milestone)\s*[:\n]/i,
+    re: /(?:^|\n)\s*(?:###?\s*)?(?:цель|следующий рубеж|вопрос|симптом|goal|objective|next milestone)(?:\s*\([^)\n]{1,60}\))?\s*[:\n]/i,
   },
   {
     id: 'context',
     inlineOk: true,
     // Deliberately exclude standalone "Артефакт:" so it cannot spoof a missing context block.
-    re: /(?:^|\n)\s*(?:###?\s*)?(?:контекст|уже сделано(?:\s+и\s+подтверждено)?|что ревьюим|context|background|current state)\s*[:\n]/i,
+    re: /(?:^|\n)\s*(?:###?\s*)?(?:контекст|уже сделано(?:\s+и\s+подтверждено)?|что ревьюим|context|background|current state)(?:\s*\([^)\n]{1,60}\))?\s*[:\n]/i,
   },
   {
     id: 'boundaries',
     inlineOk: false,
-    re: /(?:^|\n)\s*(?:###?\s*)?(?:границы(?:\s+и\s+запреты)?|запреты|вне scope|ограничения|boundaries|constraints|do not|non-goals|out of scope)\s*[:\n]/i,
+    re: /(?:^|\n)\s*(?:###?\s*)?(?:границы(?:\s+и\s+запреты)?|запреты|вне scope|ограничения|boundaries|constraints|do not|non-goals|out of scope)(?:\s*\([^)\n]{1,60}\))?\s*[:\n]/i,
   },
   {
     id: 'order',
     inlineOk: false,
-    re: /(?:^|\n)\s*(?:###?\s*)?(?:обязательный порядок|порядок(?:\s+работы)?|order|steps|required order|execution order)\s*[:\n]/i,
+    re: /(?:^|\n)\s*(?:###?\s*)?(?:обязательный порядок|порядок(?:\s+работы)?|order|steps|required order|execution order)(?:\s*\([^)\n]{1,60}\))?\s*[:\n]/i,
   },
   {
     id: 'acceptance',
     inlineOk: false,
-    re: /(?:^|\n)\s*(?:###?\s*)?(?:критерии при[ёе]мки|ожидаемое поведение|acceptance(?:\s+criteria)?|done criteria|success criteria)\s*[:\n]/i,
+    re: /(?:^|\n)\s*(?:###?\s*)?(?:критерии при[ёе]мки|ожидаемое поведение|acceptance(?:\s+criteria)?|done criteria|success criteria)(?:\s*\([^)\n]{1,60}\))?\s*[:\n]/i,
   },
   {
     id: 'verify',
     inlineOk: false,
-    re: /(?:^|\n)\s*(?:###?\s*)?(?:проверка|верификация|команды проверки|verification|verify|checks?)\s*[:\n]/i,
+    re: /(?:^|\n)\s*(?:###?\s*)?(?:проверка|верификация|команды проверки|verification|verify|checks?)(?:\s*\([^)\n]{1,60}\))?\s*[:\n]/i,
   },
   {
     id: 'report',
     inlineOk: true,
-    re: /(?:^|\n)\s*(?:###?\s*)?(?:формат отч[ёе]та|отч[ёе]т|report(?:\s+format)?|output format)\s*[:\n]/i,
+    re: /(?:^|\n)\s*(?:###?\s*)?(?:формат отч[ёе]та|отч[ёе]т|report(?:\s+format)?|output format)(?:\s*\([^)\n]{1,60}\))?\s*[:\n]/i,
   },
   {
     id: 'start',
@@ -53,6 +53,23 @@ const BLOCK_DEFS = [
     re: /(?:^|\n)\s*(?:###?\s*)?(?:старт\s*[:\n]|начни(?:\s+работу)?\s+сейчас|выполняй\s+автономно|start(?:\s+now)?\s*[:.,!\n]|begin\s+now\b|proceed\s+autonomously)/i,
   },
 ]
+
+const HIGH_RISK_RE =
+  /\b(?:root|su\s+-[a-zA-Z]+|kernelsu|magisk|zygisk|chroot|mount\s+--|umount|\/data\/adb|\/dev\/block|fastboot|reg\s+add|schtasks|bcdedit|debloat|kernel|systemd|fstab)\b/i
+const MEDIUM_RISK_RE =
+  /(?<![\p{L}\p{N}_])(?:release|publish|migrate|deploy|install|установк[а-яё]*|релиз[а-яё]*|миграц[а-яё]*|публикац[а-яё]*)(?![\p{L}\p{N}_])/iu
+const CIRCUIT_BREAKER_RE =
+  /(?:timeout|таймаут|circuit[- ]?breaker|услови[яе]\s+остановки|не\s+более\s+\d|максимум\s+\d|не\s+ретра|не\s+зацикл|infra-blocker|остановись\s+и|stop\s+if|re-plan\s+if|abort\b)/iu
+const ROLLBACK_RE = /(?:rollback|откат|бэкап|backup|резервн|восстановл|restore\b)/iu
+const MOUNT_OR_DAEMON_RE = /\b(?:mount|chroot|daemon|service\.d|systemd)\b/i
+const CLEAN_STATE_VERIFY_RE =
+  /(?:\/proc\/(?:1\/)?mountinfo|\/proc\/mounts|\bmountpoint\b|0\s+(?:строк|маунт|висяч|остаточ|утеч)|clean\s+state|rollback\.sh|bash\s+-n)/iu
+
+export function detectRiskTier(text) {
+  if (HIGH_RISK_RE.test(text)) return 'high'
+  if (MEDIUM_RISK_RE.test(text)) return 'medium'
+  return 'low'
+}
 
 const VAGUE_RE = /(?:по\s+возможности|если\s+получится|может\s+быть|сделай\s+хорошо|как-нибудь|\bif\s+possible\b|\bmaybe\b|\bmake\s+it\s+good\b|\bsomehow\b|\btry\s+to\s+fix\b)/gi
 const TODO_RE = /\b(?:TODO|TBD|FIXME)\b/gi
@@ -211,6 +228,38 @@ export function scorePrompt(text, opts = {}) {
     penalty += 4
   }
 
+  const riskTier = detectRiskTier(text)
+  const needsCleanState = MOUNT_OR_DAEMON_RE.test(text)
+  const safetyGates = {
+    required: riskTier === 'high',
+    circuitBreaker: CIRCUIT_BREAKER_RE.test(text),
+    rollbackOrBackup: ROLLBACK_RE.test(text),
+    cleanStateVerify: !needsCleanState || CLEAN_STATE_VERIFY_RE.test(text),
+  }
+  if (riskTier === 'high') {
+    if (!safetyGates.circuitBreaker) {
+      defects.push({
+        type: 'missing_circuit_breaker',
+        message: 'high-risk system prompt missing circuit-breaker / timeout / stop condition',
+      })
+      penalty += 10
+    }
+    if (!safetyGates.rollbackOrBackup) {
+      defects.push({
+        type: 'missing_rollback',
+        message: 'high-risk system prompt missing backup or rollback plan',
+      })
+      penalty += 10
+    }
+    if (!safetyGates.cleanStateVerify) {
+      defects.push({
+        type: 'missing_clean_state_verify',
+        message: 'high-risk mount/chroot/service prompt missing clean-state verification (/proc/mounts or 0 leftover mounts)',
+      })
+      penalty += 8
+    }
+  }
+
   const rawScore = (presentCount / BLOCK_DEFS.length) * 100 - penalty
   const score = Math.max(0, Math.min(100, Math.round(rawScore)))
   const grade = score >= 90 ? 'A' : score >= 80 ? 'B' : score >= 65 ? 'C' : score >= 50 ? 'D' : 'F'
@@ -218,6 +267,8 @@ export function scorePrompt(text, opts = {}) {
   return {
     score,
     grade,
+    riskTier,
+    safetyGates,
     blocks,
     defects,
     metrics: {

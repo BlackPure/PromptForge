@@ -2,9 +2,80 @@
 // Read-only, stack-agnostic project snapshot for PromptForge.
 // Never writes, stages, builds or commits anything.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { release } from 'node:os'
+import { basename, dirname, join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url))
+const GUARDRAILS_PATH = resolve(SCRIPT_DIR, '..', 'references', 'env-guardrails.json')
+
+function loadEnvGuardrails() {
+  try {
+    if (!existsSync(GUARDRAILS_PATH)) return {}
+    const parsed = JSON.parse(readFileSync(GUARDRAILS_PATH, 'utf8'))
+    return parsed && typeof parsed.profiles === 'object' ? parsed.profiles : {}
+  } catch {
+    return {}
+  }
+}
+
+export function detectEnvironment() {
+  const isAndroid =
+    process.platform === 'android' ||
+    existsSync('/system/build.prop') ||
+    Boolean(process.env.ANDROID_ROOT || process.env.TERMUX_VERSION)
+
+  const osName = isAndroid
+    ? 'android'
+    : process.platform === 'win32'
+      ? 'windows'
+      : process.platform === 'darwin'
+        ? 'macos'
+        : 'linux'
+
+  let shell = 'sh'
+  if (osName === 'windows') {
+    shell = process.env.PSVersion || (process.env.POWERSHELL_DISTRIBUTION_CHANNEL || '').includes('Core')
+      ? 'pwsh'
+      : 'powershell-5.1'
+  } else if (process.env.SHELL) {
+    shell = basename(process.env.SHELL)
+  }
+
+  const isRoot = typeof process.getuid === 'function' ? process.getuid() === 0 : false
+  const capabilities = {
+    kvm: osName !== 'windows' && existsSync('/dev/kvm'),
+    unshare: osName !== 'windows' && (existsSync('/system/bin/unshare') || existsSync('/usr/bin/unshare')),
+    ksuBusybox: osName === 'android' && existsSync('/data/adb/ksu/bin/busybox'),
+    zygiskNext: osName === 'android' && existsSync('/data/adb/modules/zygisksu'),
+    adbRootDir: osName === 'android' && existsSync('/data/adb'),
+    isRoot,
+  }
+
+  let guardrailProfile = null
+  if (osName === 'android' && (capabilities.ksuBusybox || capabilities.adbRootDir || capabilities.isRoot)) {
+    guardrailProfile = 'android_root'
+  } else if (osName === 'windows') {
+    guardrailProfile = 'windows_ps51'
+  } else if (osName === 'linux' && capabilities.isRoot) {
+    guardrailProfile = 'linux_privileged'
+  }
+
+  const profiles = loadEnvGuardrails()
+  const guardrails = guardrailProfile && profiles[guardrailProfile] ? profiles[guardrailProfile] : null
+
+  return {
+    os: osName,
+    arch: process.arch,
+    kernel: release(),
+    node: process.version,
+    shell,
+    capabilities,
+    guardrailProfile,
+    guardrails,
+  }
+}
 
 function sanitizeRemote(url) {
   return String(url || '').replace(/^(https?:\/\/)[^/@\s]+@/, '$1')
@@ -106,6 +177,7 @@ export function scanContext(rootDir) {
     instructions: [],
     monorepo: { isMonorepo: false, tool: '', packages: [] },
     profile: null,
+    environment: detectEnvironment(),
     importantFiles: [],
   }
 
@@ -423,6 +495,13 @@ export function formatContextMarkdown(info) {
   if (info.ci?.workflows?.length) L.push('- CI workflows: ' + info.ci.workflows.map((w) => '`' + w + '`').join(', '))
   if (info.instructions?.length) L.push('- Инструкции проекта: ' + info.instructions.map((f) => '`' + f + '`').join(', '))
   if (info.profile) L.push('- Профиль `.promptforge.json`: найден')
+  if (info.environment) {
+    const env = info.environment
+    L.push(`- Среда: \`${env.os}\` (\`${env.arch}\`, kernel \`${env.kernel}\`, shell \`${env.shell}\`, Node \`${env.node}\`)`)
+    if (env.guardrails) {
+      L.push(`- Платформенные инварианты (\`${env.guardrails.id}\`): ${env.guardrails.label}`)
+    }
+  }
   if (info.importantFiles.length) L.push('- Ключевые файлы: ' + info.importantFiles.map((f) => '`' + f + '`').join(', '))
   if (info.changelog.top) {
     L.push('')

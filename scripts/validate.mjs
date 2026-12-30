@@ -52,6 +52,25 @@ if (need('references/prompt-forge.md')) {
   if (!t.includes('## 8. Нейтральные формулировки')) errors.push('references/prompt-forge.md missing neutral wording section')
 }
 
+if (need('references/env-guardrails.json')) {
+  try {
+    const gr = JSON.parse(read('references/env-guardrails.json'))
+    const profiles = gr && typeof gr.profiles === 'object' ? gr.profiles : null
+    if (!profiles) {
+      errors.push('references/env-guardrails.json missing profiles object')
+    } else {
+      for (const id of ['android_root', 'windows_ps51', 'linux_privileged']) {
+        const p = profiles[id]
+        if (!p || !Array.isArray(p.traps) || !Array.isArray(p.mandatoryBoundaries) || !Array.isArray(p.mandatoryVerify)) {
+          errors.push(`references/env-guardrails.json missing valid profile: ${id}`)
+        }
+      }
+    }
+  } catch (e) {
+    errors.push('references/env-guardrails.json: ' + e.message)
+  }
+}
+
 if (need('skills/promptforge/SKILL.md')) {
   const t = read('skills/promptforge/SKILL.md')
   if (!/^---\s*\nname:\s*promptforge\s*\ndescription:/m.test(t)) errors.push('promptforge/SKILL.md bad frontmatter')
@@ -110,7 +129,7 @@ const productScripts = existsSync(sdir)
   : []
 const universalFiles = [
   'plugin.json', 'package.json', 'README.md', 'CHANGELOG.md', 'rules/AGENTS.md', 'skills/promptforge/SKILL.md',
-  'references/prompt-forge.md', 'mcp_config.json', 'hooks.json',
+  'references/prompt-forge.md', 'references/env-guardrails.json', 'mcp_config.json', 'hooks.json',
   ...productScripts,
   ...(existsSync(tdir) ? readdirSync(tdir).filter((f) => f.endsWith('.md')).map((f) => 'templates/' + f) : []),
 ]
@@ -128,8 +147,9 @@ for (const rel of [...new Set(universalFiles)]) {
 
 for (const rel of [
   'README.md', 'LICENSE', 'CHANGELOG.md',
+  'references/env-guardrails.json',
   'scripts/context-scan.mjs', 'scripts/lint-prompt.mjs', 'scripts/score-prompt.mjs',
-  'templates/release-publish.md', 'templates/next-step.md',
+  'templates/release-publish.md', 'templates/next-step.md', 'templates/system-ops.md',
 ]) need(rel)
 
 if (errors.length) {

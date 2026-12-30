@@ -39,6 +39,87 @@ const SECRET_RULES = [
   { re: /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|$)/g, why: 'возможная утечка приватного ключа', fix: 'удалите ключ и замените на [REDACTED_SECRET]', replace: '[REDACTED_SECRET]' },
 ]
 
+// Operational safety rules scan raw text line-by-line (including code blocks) to prevent
+// kernel/mount/shell hazards while ignoring explicit prohibitions, cleanup guards, and checks.
+const NEGATED_OR_CHECK_RE =
+  /(?:запрещ|нельзя|не\s+использ|не\s+запуск|не\s+выполня|не\s+добавля|убрать|удал(?:ить|ён|ен|яй|ени)|вычист|purge\b|\bremove(?!-)\b|ban\b|forbid|never\b|do\s+not\b|don't\b|without\b|без\b|отсутств|grep\b|NO_SU_MM|избегай|опасн|причина\s+зависания|прежний\s+|старый\s+|старых\s+|раньше\s+|прошл(?:ый|ом|ой)\s+)/iu
+
+const ANDROID_CTX_RE = /\b(?:android|chroot|\/data\/local|com\.agy|kernelsu|magisk|zygisk|termux)\b/i
+const PS51_CTX_RE = /powershell\s*5\.1/i
+const PS_CMDLET_RE = /\b(?:Get|Set|New|Remove|Copy|Move|Start|Stop|Invoke|Expand|Test)-[A-Za-z]+\b/
+
+function isNegatedOrCheckLine(line) {
+  return NEGATED_OR_CHECK_RE.test(line)
+}
+
+const OP_SAFETY_RULES = [
+  {
+    id: 'global_mount_master',
+    re: /\bsu\s+(?:-[a-zA-Z]*m[a-zA-Z]*\b|--mount-master\b)/gi,
+    why: 'глобальный mount namespace PID 1 (su -mm) загрязняет системный /dev и конфликтует с ZygiskNext',
+    fix: 'используйте изолированный su -c "exec /system/bin/unshare -m ..." + busybox mount --make-rprivate /',
+    skip: (line, fullText) => {
+      if (isNegatedOrCheckLine(line)) return true
+      // Allow explicit one-time cleanup of legacy mounts when paired with --make-rslave + umount
+      if (/(?:очистк|уборк|размонтир|cleanup|unmount|umount)/iu.test(line) && /--make-rslave/i.test(fullText)) {
+        return true
+      }
+      return false
+    },
+  },
+  {
+    id: 'unisolated_dev_or_rbind_mount',
+    re: /\bmount\s+(?:--rbind\b|-o\s+[^\s]*rbind\b|--bind\s+\/dev\b)/gi,
+    why: 'mount --rbind или mount --bind /dev без изоляции propagation вызывает взрыв маунтов и ломает /dev/pts Android',
+    fix: 'используйте unshare -m + busybox mount --make-rprivate / и одиночный mount --bind без --rbind',
+    skip: (line, fullText, matchText) => {
+      if (isNegatedOrCheckLine(line)) return true
+      // --rbind is always flagged unless negated
+      if (/rbind/i.test(matchText)) return false
+      // --bind /dev is safe when full prompt enforces unshare -m + --make-rprivate/--make-rslave
+      const hasIsolation = /\bunshare\s+-m\b/i.test(fullText) && /--make-r(?:private|slave)/i.test(fullText)
+      return hasIsolation
+    },
+  },
+  {
+    id: 'xvfb_on_android',
+    re: /\b(?:xvfb-run|Xvfb|apt(?:-get)?\s+install[^\n]*\bxvfb\b)/gi,
+    why: 'запуск Xvfb внутри Android chroot провоцирует ядерный lockup с графическим стеком и Zygisk',
+    fix: 'удалите xvfb и зафиксируйте отсутствие X11/OpenGL GPU как infra-blocker',
+    skip: (line, fullText) => !ANDROID_CTX_RE.test(fullText) || isNegatedOrCheckLine(line),
+  },
+  {
+    id: 'pipe_to_shell',
+    re: /\b(?:curl|wget)\b[^\n|]{3,200}\|\s*(?:sudo\s+)?(?:ba)?sh\b|\b(?:irm|iwr|Invoke-RestMethod|Invoke-WebRequest)\b[^\n|]{3,200}\|\s*(?:iex|Invoke-Expression)\b/gi,
+    why: 'непроверенный удалённый pipe-to-shell (curl|sh или irm|iex) обходит проверку SHA-256 и подписи',
+    fix: 'скачайте файл локально, проверьте SHA-256 и содержимое, затем запускайте',
+    skip: (line) => isNegatedOrCheckLine(line),
+  },
+  {
+    id: 'unsafe_rm_rf_mount',
+    re: /\brm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+["']?(?:\/data\/local\/linux|\$CHROOT|\$\{CHROOT\}|\/mnt\/|\/media\/)/gi,
+    why: 'rm -rf по каталогу chroot/mountpoint без проверки /proc/mounts может удалить примонтированные данные хоста',
+    fix: 'сначала проверьте отсутствие активных маунтов в /proc/mounts или через mountpoint',
+    skip: (line, fullText) =>
+      isNegatedOrCheckLine(line) || /\/proc\/(?:1\/)?mounts|\/proc\/(?:1\/)?mountinfo|\bmountpoint\b/i.test(fullText),
+  },
+  {
+    id: 'raw_block_write',
+    re: /\bdd\s+[^\n]*\bof=\/dev\/(?:block\/|sd[a-z]|nvme|mmcblk)/gi,
+    why: 'прямая запись в блочное устройство (dd of=/dev/...) без резервной копии и stop-gate несёт риск кирпича',
+    fix: 'сделайте бэкап раздела, сверьте слот и SHA-256 и запросите явное подтверждение оператора',
+    skip: (line, fullText) =>
+      isNegatedOrCheckLine(line) || (/(?:backup|бэкап|резервн)/iu.test(fullText) && /(?:подтвержд|confirm)/iu.test(fullText)),
+  },
+  {
+    id: 'ps51_chaining',
+    re: /\s(?:&&|\|\|)\s/g,
+    why: 'Windows PowerShell 5.1 не поддерживает операторы && и ||',
+    fix: 'разделяйте команды через ; с проверкой $LASTEXITCODE',
+    skip: (line, fullText) => !PS51_CTX_RE.test(fullText) || isNegatedOrCheckLine(line) || !PS_CMDLET_RE.test(line),
+  },
+]
+
 const ARTIFACT_RE = /(?<![\p{L}\p{N}_])(?:diff|патч[А-Яа-яЁё]*|patch|unit[- ]?тест[А-Яа-яЁё]*|unit[- ]?test[s]?|таблиц[А-Яа-яЁё]+|table|спецификаци[А-Яа-яЁё]+|валидатор[А-Яа-яЁё]*|валидаци[А-Яа-яЁё]+|schema|схем[А-Яа-яЁё]+|regex|регулярн[А-Яа-яЁё]*)(?![\p{L}\p{N}_])|```/iu
 
 function maskCode(text) {
@@ -85,6 +166,27 @@ export function lintPrompt(text, opts = {}) {
     }
   }
 
+  let opSafetyCount = 0
+  const rawLines = text.split(/\r?\n/)
+  for (let idx = 0; idx < rawLines.length; idx++) {
+    const lineText = rawLines[idx]
+    for (const r of OP_SAFETY_RULES) {
+      const re = new RegExp(r.re.source, r.re.flags)
+      for (const hit of lineText.matchAll(re)) {
+        if (r.skip && r.skip(lineText, text, hit[0])) continue
+        opSafetyCount += 1
+        findings.push({
+          line: idx + 1,
+          ruleId: r.id,
+          match: hit[0].trim().slice(0, 40) + (hit[0].trim().length > 40 ? '…' : ''),
+          category: 'op-safety',
+          why: r.why,
+          fix: r.fix,
+        })
+      }
+    }
+  }
+
   if (strict && !ARTIFACT_RE.test(text)) {
     findings.push({
       line: 1,
@@ -98,6 +200,7 @@ export function lintPrompt(text, opts = {}) {
   return {
     ok: findings.length === 0,
     findingsCount: findings.length,
+    opSafetyCount,
     findings,
   }
 }

@@ -59,7 +59,7 @@ export function getProductFiles(root) {
   }
   collectDir(root, 'rules', (_rel, name) => /\.md$/i.test(name), files)
   collectDir(root, 'skills/promptforge', () => true, files)
-  collectDir(root, 'references', (_rel, name) => /\.md$/i.test(name), files)
+  collectDir(root, 'references', (_rel, name) => /\.(?:md|json)$/i.test(name), files)
   collectDir(root, 'templates', (_rel, name) => /\.md$/i.test(name), files)
   collectDir(
     root,

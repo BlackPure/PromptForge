@@ -79,15 +79,28 @@ function buildContextLines(info) {
   if (info.tests?.candidates?.length) {
     lines.push(`- Команды тестов: ${info.tests.candidates.map((c) => `\`${c}\``).join(', ')}.`)
   }
+  if (info.environment) {
+    const env = info.environment
+    const guardStr = env.guardrailProfile ? `, профиль инвариантов: ${env.guardrailProfile}` : ''
+    lines.push(`- Среда исполнения: ${env.os} (${env.arch}, kernel ${env.kernel}, shell ${env.shell}, Node ${env.node}${guardStr}).`)
+  }
   return lines
 }
 
-function buildForbiddenLines(info) {
+function buildForbiddenLines(info, templateName = '', profile = 'standard') {
   const lines = []
   const profileForbidden = Array.isArray(info?.profile?.forbidden) ? info.profile.forbidden : []
   for (const item of profileForbidden) {
     const txt = String(item || '').trim()
     if (txt) lines.push(`- ${txt}`)
+  }
+  const injectGuardrails = templateName === 'system-ops' || profile === 'strict'
+  const envBoundaries = injectGuardrails && Array.isArray(info?.environment?.guardrails?.mandatoryBoundaries)
+    ? info.environment.guardrails.mandatoryBoundaries
+    : []
+  for (const item of envBoundaries) {
+    const txt = String(item || '').trim()
+    if (txt && !lines.includes(`- ${txt}`)) lines.push(`- ${txt}`)
   }
   return lines
 }
@@ -117,7 +130,7 @@ export function renderPrompt({
   const goalText = String(goal || '').trim() || `Выполнить задачу по шаблону ${normalizedName} и подтвердить результат проверками.`
   const verifyText = buildVerifyLine(info)
   const ctxLines = buildContextLines(info)
-  const extraForbidden = buildForbiddenLines(info)
+  const extraForbidden = buildForbiddenLines(info, normalizedName, normalizedProfile)
 
   if (normalizedProfile === 'compact') {
     const boundaryLines = [

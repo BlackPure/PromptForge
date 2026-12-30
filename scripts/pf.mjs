@@ -67,6 +67,8 @@ export function checkPrompt(text, opts = {}) {
   const ok = lint.ok && score.score >= 75 && grounding.unknownScripts.length === 0
   return {
     ok,
+    riskTier: score.riskTier,
+    safetyGates: score.safetyGates,
     ...(opts.autofix ? { autofixedText: workingText } : {}),
     lint,
     score,
@@ -168,7 +170,7 @@ if (isMain) {
       if (asJson) {
         console.log(JSON.stringify(res, null, 2))
       } else {
-        console.log(`pf check: ${res.ok ? 'OK' : 'FAIL'} | score=${res.score.score}/100 (${res.score.grade}) | lint=${res.lint.findingsCount} findings | unknownScripts=${res.grounding.unknownScripts.length} | missingPaths=${res.grounding.missingPaths.length}`)
+        console.log(`pf check: ${res.ok ? 'OK' : 'FAIL'} | score=${res.score.score}/100 (${res.score.grade}) | risk=${res.riskTier} | lint=${res.lint.findingsCount} findings (op-safety=${res.lint.opSafetyCount ?? 0}) | unknownScripts=${res.grounding.unknownScripts.length} | missingPaths=${res.grounding.missingPaths.length}`)
       }
       process.exit(res.ok ? 0 : 1)
     }

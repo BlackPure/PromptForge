@@ -1,0 +1,58 @@
+{
+  "version": "1.0.0",
+  "profiles": {
+    "android_root": {
+      "id": "android_root",
+      "label": "Android + Root (KernelSU / Magisk / ZygiskNext)",
+      "traps": [
+        "/dev is MS_SHARED in PID 1 mount namespace; unisolated bind mounts propagate back into live Android /dev/pts and /dev/shm.",
+        "Toybox /system/bin/mount does not support --make-rprivate or --make-rslave; use /data/adb/ksu/bin/busybox mount.",
+        "ZygiskNext (zn-nsdaemon-zygote) clones PID 1 mount namespace per app spawn; global su -mm mounts can stall init and reboot unmount.",
+        "No /dev/kvm and no desktop X11/OpenGL GPU; Xvfb inside Android chroot risks kernel lockups."
+      ],
+      "mandatoryBoundaries": [
+        "Запрещено использовать su -mm / --mount-master в постоянных врапперах: chroot запускать только через unshare -m + busybox mount --make-rprivate /.",
+        "Запрещено делать mount --rbind /storage/emulated/0 и выполнять umount на shared-маунтах без предварительного busybox mount --make-rslave <mp>.",
+        "Запрещено запускать Xvfb / X11-серверы на Android; падающий OpenGL/GUI-рендер фиксировать как infra-blocker."
+      ],
+      "mandatoryVerify": [
+        "su -c \"grep -c '/data/local/linux' /proc/1/mountinfo || true\" (ожидается 0)",
+        "su -c \"mountpoint -q /dev/pts && echo DEV_PTS_OK\""
+      ]
+    },
+    "windows_ps51": {
+      "id": "windows_ps51",
+      "label": "Windows PowerShell 5.1",
+      "traps": [
+        "Windows PowerShell 5.1 does not support && or || command chaining; separate commands with ; and check $LASTEXITCODE.",
+        "Never execute unverified remote pipe-to-shell scripts (irm ... | iex).",
+        "Prebuilt .exe/.msi/.dll binaries require SHA-256 verification, Get-AuthenticodeSignature check, and explicit confirmation."
+      ],
+      "mandatoryBoundaries": [
+        "В Windows PowerShell 5.1 не использовать && и || (разделять команды через ; с проверкой $LASTEXITCODE).",
+        "Запрещено запускать irm ... | iex и неподписанные бинарники без сверки SHA-256, Get-AuthenticodeSignature и явного подтверждения."
+      ],
+      "mandatoryVerify": [
+        "Get-FileHash -Algorithm SHA256 -Path <file>",
+        "Get-AuthenticodeSignature -FilePath <file>"
+      ]
+    },
+    "linux_privileged": {
+      "id": "linux_privileged",
+      "label": "Linux Privileged / System Ops",
+      "traps": [
+        "Bind mounts propagate across peer groups unless isolated with unshare -m and mount --make-rprivate /.",
+        "rm -rf against a directory with active bind mounts can delete host data; always verify /proc/mounts first.",
+        "Systemd, fstab, kernel, or firewall changes require a pre-change backup and syntax-checked rollback."
+      ],
+      "mandatoryBoundaries": [
+        "Перед удалением chroot или точек монтирования проверять отсутствие записей в /proc/mounts и размонтировать с --make-rslave.",
+        "Для системных правок обязательно создавать бэкап и проверяемый rollback-скрипт до внесения изменений."
+      ],
+      "mandatoryVerify": [
+        "grep '/proc/mounts' (0 висячих маунтов)",
+        "bash -n <rollback.sh> (exit 0)"
+      ]
+    }
+  }
+}

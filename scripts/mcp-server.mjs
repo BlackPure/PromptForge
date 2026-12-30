@@ -20,7 +20,7 @@ const SERVER_VERSION = (() => {
 const TOOLS = [
   {
     name: 'pf_scan',
-    description: 'Read-only project snapshot (stack, git status/tags, versions, CI workflows, instructions, monorepo, tests/lint/typecheck, .promptforge.json).',
+    description: 'Read-only project and host environment snapshot (stack, git status/tags, versions, CI workflows, instructions, monorepo, tests/lint/typecheck, .promptforge.json, OS/kernel/shell environment and platform guardrails).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -31,7 +31,7 @@ const TOOLS = [
   },
   {
     name: 'pf_check',
-    description: 'Run PromptForge lint (wording + secrets), bilingual 9-block scorer, and fact-grounding check against a project root.',
+    description: 'Run PromptForge lint (wording, secrets, and operational safety rules), bilingual 9-block scorer with high-risk safety gates (circuit-breaker, rollback, clean-state), and fact-grounding check against a project root.',
     inputSchema: {
       type: 'object',
       properties: {

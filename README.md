@@ -4,7 +4,9 @@
 
 ## Что делает
 
-- выбирает режим: `audit-fix`, `feature`, `debug`, `review`, `research`;
+- выбирает режим: `audit-fix`, `feature`, `debug`, `review`, `research`, `refactor-migrate`, `release-publish`, `system-ops`;
+- автоматически определяет среду исполнения и платформенные инварианты (`references/env-guardrails.json`: Android+root, Windows PowerShell 5.1, Linux privileged);
+- проверяет готовый промпт на слова-триггеры, утечки секретов и операционную безопасность (`OP_SAFETY_RULES` в `scripts/lint-prompt.mjs`, `riskTier` и `safetyGates` в `scripts/score-prompt.mjs`);
 - по команде `/promptforge` включает интерактивный режим: сначала спрашивает «что хочешь?», потом предлагает 2–3 варианта A/B/C и ведёт диалог только о промпте;
 - в режиме `next-step` формулирует промпт для следующего шага уже идущего диалога — его можно вставить обратно в тот же чат;
 - сам делает read-only разведку проекта (`git status`, версии, команды сборки, тесты, артефакты), если пользователь дал только цель;
@@ -23,15 +25,15 @@
 
 ### Вариант 1: из GitHub Release ZIP
 
-Скачайте `prompt-forge-2.0.0.zip` и `SHA256SUMS.txt` со страницы [GitHub Releases](https://github.com/BlackPure/PromptForge/releases).
+Скачайте `prompt-forge-2.1.0.zip` и `SHA256SUMS.txt` со страницы [GitHub Releases](https://github.com/BlackPure/PromptForge/releases).
 
 **Windows (PowerShell):**
 
 ```powershell
 $dest = "$env:USERPROFILE\.gemini\config\plugins\prompt-forge"
-Get-FileHash .\prompt-forge-2.0.0.zip -Algorithm SHA256
+Get-FileHash .\prompt-forge-2.1.0.zip -Algorithm SHA256
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-Expand-Archive -LiteralPath .\prompt-forge-2.0.0.zip -DestinationPath $dest -Force
+Expand-Archive -LiteralPath .\prompt-forge-2.1.0.zip -DestinationPath $dest -Force
 node "$dest\scripts\validate.mjs"
 ```
 
@@ -42,7 +44,7 @@ sha256sum -c SHA256SUMS.txt   # macOS: shasum -a 256 -c SHA256SUMS.txt
 DEST="$HOME/.gemini/config/plugins/prompt-forge"
 rm -rf "$DEST"
 mkdir -p "$DEST"
-unzip -q prompt-forge-2.0.0.zip -d "$DEST"
+unzip -q prompt-forge-2.1.0.zip -d "$DEST"
 node "$DEST/scripts/validate.mjs"
 ```
 
@@ -56,7 +58,7 @@ Set-Location PromptForge
 npm run release:check
 $dest = "$env:USERPROFILE\.gemini\config\plugins\prompt-forge"
 if (Test-Path $dest) { Remove-Item $dest -Recurse -Force }
-Expand-Archive -LiteralPath .\dist\prompt-forge-2.0.0.zip -DestinationPath $dest -Force
+Expand-Archive -LiteralPath .\dist\prompt-forge-2.1.0.zip -DestinationPath $dest -Force
 node "$dest\scripts\validate.mjs"
 ```
 
@@ -69,7 +71,7 @@ npm run release:check
 DEST="$HOME/.gemini/config/plugins/prompt-forge"
 rm -rf "$DEST"
 mkdir -p "$DEST"
-unzip -q dist/prompt-forge-2.0.0.zip -d "$DEST"
+unzip -q dist/prompt-forge-2.1.0.zip -d "$DEST"
 node "$DEST/scripts/validate.mjs"
 ```
 

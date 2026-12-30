@@ -135,8 +135,22 @@ test('package.mjs builds deterministic POSIX ZIP with SHA256SUMS and no dev file
     assert.ok(entries.includes('plugin.json'))
     assert.ok(entries.includes('scripts/score-prompt.mjs'))
     assert.ok(entries.includes('skills/promptforge/SKILL.md'))
+    assert.ok(entries.includes('references/env-guardrails.json'))
+    assert.ok(entries.includes('templates/system-ops.md'))
 
-    execFileSync('unzip', ['-q', join(out1, zipName), '-d', unpack], { stdio: 'pipe' })
+    if (process.platform === 'win32') {
+      execFileSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-Command',
+          `Expand-Archive -LiteralPath '${join(out1, zipName).replace(/'/g, "''")}' -DestinationPath '${unpack.replace(/'/g, "''")}' -Force`,
+        ],
+        { stdio: 'pipe' },
+      )
+    } else {
+      execFileSync('unzip', ['-q', join(out1, zipName), '-d', unpack], { stdio: 'pipe' })
+    }
     const valRes = runNode(validateScript, [unpack])
     assert.equal(valRes.status, 0, `unpacked ZIP failed validate.mjs: ${valRes.stderr || valRes.stdout}`)
     assert.match(valRes.stdout, /PromptForge manifest\/rules\/skill\/templates: OK/)
